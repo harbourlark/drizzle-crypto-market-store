@@ -1,0 +1,68 @@
+{
+  "name": "drizzle-crypto-market-store",
+  "version": "0.1.0",
+  "description": "Typed Drizzle ORM + SQLite/libSQL market-data store for Hyperliquid perpetuals, live WebSocket mid-price ticks, OHLCV candles, and 10-exchange price snapshots.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/cli.js",
+    "smoke": "npm run build && node dist/smoke.js"
+  },
+  "keywords": [
+    "drizzle-orm",
+    "sqlite",
+    "libsql",
+    "turso",
+    "typescript",
+    "hyperliquid",
+    "crypto",
+    "market-data",
+    "ohlcv",
+    "funding-rate",
+    "websocket",
+    "binance",
+    "bybit",
+    "okx",
+    "coinbase",
+    "kraken"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harbourlark/drizzle-crypto-market-store.git"
+  },
+  "homepage": "https://docs.siebly.com/",
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "@siebly/htx-api": "^1.1.0",
+    "@siebly/hyperliquid-api": "^1.0.5",
+    "@siebly/kraken-api": "^1.2.0",
+    "binance": "^3.7.0",
+    "bitget-api": "^3.3.0",
+    "bybit-api": "^4.9.0",
+    "coinbase-api": "^1.4.0",
+    "drizzle-orm": "^0.45.4",
+    "gateio-api": "^1.7.0",
+    "kucoin-api": "^2.7.0",
+    "okx-api": "^3.2.11"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}
