@@ -72,7 +72,7 @@
   "bugs": {
     "url": "https://github.com/harbourlark/drizzle-crypto-market-store/issues"
   },
-  "homepage": "https://github.com/harbourlark/drizzle-crypto-market-store#readme",
+  "homepage": "https://docs.siebly.com/",
   "dependencies": {
     "@libsql/client": "^0.18.0",
     "@siebly/htx-api": "^1.1.0",
