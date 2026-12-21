@@ -1,4 +1,18 @@
 export {
+  computeCandleStats,
+  computeCrossExchangeSpread,
+  computeTickWindowStats,
+  summarizeFundingSnapshots,
+  type CandleInput,
+  type CandleSeriesStats,
+  type CrossExchangeSpreadAnalysis,
+  type FundingSnapshotInput,
+  type FundingSummary,
+  type SpreadQuoteInput,
+  type TickInput,
+  type TickWindowStats,
+} from './analytics.js';
+export {
   clearClientCache,
   getHyperliquidClient,
   getPublicClient,

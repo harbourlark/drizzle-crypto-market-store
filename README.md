@@ -151,3 +151,33 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) and [CHANGELOG.md](./CHANGELOG.md).
 ## License
 
 MIT
+
+## Zero-network analytics helpers (`v0.2.0`)
+
+Import the pure analytics helpers from the package root or the `drizzle-crypto-market-store/analytics` subpath to compute summary metrics directly over Drizzle query rows without extra network calls:
+
+```ts
+import {
+  computeCandleStats,
+  computeCrossExchangeSpread,
+  computeTickWindowStats,
+  summarizeFundingSnapshots,
+} from 'drizzle-crypto-market-store/analytics';
+
+const spread = computeCrossExchangeSpread(snapshot.quotes);
+console.log(spread.crossExchangeSpreadBps, spread.executableSpreadBps, spread.medianMidPrice);
+
+const candleStats = computeCandleStats(candles);
+console.log(candleStats.vwap, candleStats.returnPercent, candleStats.realisedVolatilityBps);
+```
+
+- `computeCrossExchangeSpread(quotes)`: mid-price spread, executable bid/ask spread, median mid price, average venue spread, and average latency across all 10 exchanges.
+- `summarizeFundingSnapshots(rows)`: mean and median annualised funding APR, highest/lowest funding coins, total open interest, 24h volume, and mark/oracle basis in bps.
+- `computeCandleStats(candles)`: period return, high/low range, VWAP, average volume, and close-to-close realised volatility in bps.
+- `computeTickWindowStats(ticks)`: price change, range in bps, mean mid price, duration, and tick throughput per second.
+
+Run the zero-network unit and in-memory Drizzle SQLite test suite with:
+
+```bash
+npm test
+```

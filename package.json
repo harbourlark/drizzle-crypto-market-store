@@ -1,6 +1,6 @@
 {
   "name": "drizzle-crypto-market-store",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Typed Drizzle ORM + SQLite/libSQL/Turso crypto market-data store for Hyperliquid perpetuals, live WebSocket mid-price ticks, OHLCV candles, and 10-exchange price snapshots via the Siebly TypeScript SDKs.",
   "author": "harbourlark",
   "license": "MIT",
@@ -15,6 +15,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./analytics": {
+      "types": "./dist/analytics.d.ts",
+      "import": "./dist/analytics.js"
+    },
     "./cli": {
       "types": "./dist/cli.d.ts",
       "import": "./dist/cli.js"
@@ -26,7 +30,8 @@
     "typecheck": "tsc --noEmit",
     "start": "node dist/cli.js",
     "smoke": "npm run build && node dist/smoke.js",
-    "prepublishOnly": "npm run typecheck && npm run build"
+    "prepublishOnly": "npm run typecheck && npm run test",
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "keywords": [
     "hyperliquid-api",
