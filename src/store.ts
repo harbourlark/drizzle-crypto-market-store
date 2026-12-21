@@ -12,9 +12,18 @@ import {
   fetchHyperliquidCandles,
   fetchHyperliquidPerps,
   fetchOrderBook,
-  normalizeBase,
   round,
 } from './exchanges.js';
+import {
+  validateCoins,
+  validateDatabaseUrl,
+  validateDurationMs,
+  validateExchange,
+  validateExchanges,
+  validateInterval,
+  validateLimit,
+  validateSymbol,
+} from './validation.js';
 import {
   ohlcvCandles,
   perpFundingSnapshots,
@@ -70,7 +79,10 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
 }
 
 export function createMarketStore(options: MarketStoreOptions = {}) {
-  const handle: DatabaseHandle = createDatabase(options.url, options.authToken);
+  const handle: DatabaseHandle = createDatabase(
+    options.url === undefined ? undefined : validateDatabaseUrl(options.url),
+    options.authToken,
+  );
   const { db, client, url } = handle;
 
   return {
@@ -91,10 +103,9 @@ export function createMarketStore(options: MarketStoreOptions = {}) {
       rawSymbol: string,
       opts: { exchanges?: ReadonlyArray<ExchangeId>; timeoutMs?: number } = {},
     ): Promise<PriceSnapshotIngestResult> {
-      const symbol = normalizeBase(rawSymbol);
-      const targets =
-        opts.exchanges && opts.exchanges.length > 0 ? opts.exchanges : ALL_EXCHANGES;
-      const timeoutMs = opts.timeoutMs ?? 10_000;
+      const symbol = validateSymbol(rawSymbol);
+      const targets = opts.exchanges === undefined ? ALL_EXCHANGES : validateExchanges(opts.exchanges);
+      const timeoutMs = validateDurationMs(opts.timeoutMs ?? 10_000);
       const batchId = randomUUID();
       const capturedAtMs = Date.now();
 
@@ -176,7 +187,7 @@ export function createMarketStore(options: MarketStoreOptions = {}) {
     async ingestHyperliquidPerps(
       coins: ReadonlyArray<string> = ['BTC', 'ETH', 'SOL', 'HYPE'],
     ): Promise<{ batchId: string; inserted: number; capturedAtMs: number }> {
-      const perps = await fetchHyperliquidPerps(coins);
+      const perps = await fetchHyperliquidPerps(validateCoins(coins));
       const batchId = randomUUID();
       const capturedAtMs = Date.now();
 
@@ -203,8 +214,8 @@ export function createMarketStore(options: MarketStoreOptions = {}) {
       interval: CandleInterval = '1h',
       limit = 24,
     ): Promise<{ symbol: string; interval: CandleInterval; upserted: number }> {
-      const symbol = normalizeBase(rawCoin);
-      const bars = await fetchHyperliquidCandles(symbol, interval, limit);
+      const symbol = validateSymbol(rawCoin, 'coin');
+      const bars = await fetchHyperliquidCandles(symbol, validateInterval(interval), validateLimit(limit));
 
       if (bars.length > 0) {
         const rows: NewOhlcvCandleRow[] = bars.map((bar) => ({
@@ -247,11 +258,9 @@ export function createMarketStore(options: MarketStoreOptions = {}) {
     },
 
     async streamHyperliquidMids(opts: StreamMidsOptions = {}): Promise<StreamMidsResult> {
-      const wanted = (opts.coins ?? ['BTC', 'ETH', 'SOL', 'HYPE'])
-        .map((c) => normalizeBase(c))
-        .filter((c) => c.length > 0);
-      const maxBatches = opts.maxBatches ?? 3;
-      const durationMs = opts.durationMs ?? 15_000;
+      const wanted = validateCoins(opts.coins ?? ['BTC', 'ETH', 'SOL', 'HYPE']);
+      const maxBatches = validateLimit(opts.maxBatches ?? 3, 1_000, 'maxBatches');
+      const durationMs = validateDurationMs(opts.durationMs ?? 15_000, 'durationMs');
 
       const ws = new WebsocketClient({ connectionTimeout: 10_000 }, quietLogger);
       let batches = 0;
@@ -318,7 +327,7 @@ export function createMarketStore(options: MarketStoreOptions = {}) {
     },
 
     async getLatestCrossExchangePrices(rawSymbol: string): Promise<CrossExchangeSummary> {
-      const symbol = normalizeBase(rawSymbol);
+      const symbol = validateSymbol(rawSymbol);
       const latest = await db
         .select({
           batchId: priceSnapshots.batchId,
@@ -378,7 +387,8 @@ export function createMarketStore(options: MarketStoreOptions = {}) {
       };
     },
 
-    async getLatestPerpFunding(limit = 20): Promise<PerpFundingRow[]> {
+    async getLatestPerpFunding(rawLimit = 20): Promise<PerpFundingRow[]> {
+      const limit = validateLimit(rawLimit);
       const latest = await db
         .select({ batchId: perpFundingSnapshots.batchId })
         .from(perpFundingSnapshots)
@@ -400,9 +410,12 @@ export function createMarketStore(options: MarketStoreOptions = {}) {
       exchange: ExchangeId,
       rawSymbol: string,
       interval: CandleInterval = '1h',
-      limit = 24,
+      rawLimit = 24,
     ): Promise<OhlcvCandleRow[]> {
-      const symbol = normalizeBase(rawSymbol);
+      validateExchange(exchange);
+      validateInterval(interval);
+      const symbol = validateSymbol(rawSymbol);
+      const limit = validateLimit(rawLimit, 5_000);
       const rows = await db
         .select()
         .from(ohlcvCandles)
@@ -419,8 +432,9 @@ export function createMarketStore(options: MarketStoreOptions = {}) {
       return rows.reverse();
     },
 
-    async getRecentTicks(rawCoin: string, limit = 10): Promise<WsMidTickRow[]> {
-      const coin = normalizeBase(rawCoin);
+    async getRecentTicks(rawCoin: string, rawLimit = 10): Promise<WsMidTickRow[]> {
+      const coin = validateSymbol(rawCoin, 'coin');
+      const limit = validateLimit(rawLimit, 5_000);
       return await db
         .select()
         .from(wsMidTicks)

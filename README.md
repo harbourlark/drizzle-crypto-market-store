@@ -1,16 +1,44 @@
 # drizzle-crypto-market-store
 
-Typed [Drizzle ORM](https://orm.drizzle.team/) + SQLite / libSQL market-data store for Hyperliquid perpetuals, live WebSocket mid-price ticks, OHLCV candles, and concurrent 10-exchange price snapshots.
+[![npm version](https://img.shields.io/badge/version-0.1.1-blue)](https://github.com/harbourlark/drizzle-crypto-market-store/blob/main/CHANGELOG.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
+[![Node >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen)](https://nodejs.org/)
+[![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6)](./tsconfig.json)
+[![Drizzle ORM](https://img.shields.io/badge/Drizzle-ORM-c5f74f)](https://orm.drizzle.team/)
+[![Siebly SDKs](https://img.shields.io/badge/Siebly-10%20exchange%20SDKs-orange)](https://siebly.io)
 
-Works out of the box with Node 20+, zero native C++ compilation (`@libsql/client`), and zero API keys required for all public market data. Point `DATABASE_URL` at a local SQLite file (`file:./data/market.db`), `:memory:`, or a remote Turso / libSQL database.
+Typed [Drizzle ORM](https://orm.drizzle.team/) + SQLite / libSQL / Turso market-data store for Hyperliquid perpetuals, live WebSocket mid-price ticks, OHLCV candles, and concurrent 10-exchange price snapshots, built on the [Siebly](https://siebly.com) TypeScript and JavaScript SDKs.
+
+Works out of the box with Node 20+, zero native compilation (`@libsql/client`), and zero API keys for all public market data. Point it at a local SQLite file (`file:./data/market.db`), `:memory:`, or a remote Turso / libSQL database.
 
 ## Features
 
-- **Typed Drizzle ORM schema** (`src/schema.ts`): four indexed SQLite tables (`price_snapshots`, `perp_funding_snapshots`, `ohlcv_candles`, `ws_mid_ticks`) with inferred TypeScript row types.
+- **Typed Drizzle ORM schema** (`src/schema.ts`): four indexed SQLite tables with inferred TypeScript row types.
 - **Idempotent OHLCV candle upserts**: unique composite index on `(exchange, symbol, interval, open_time_ms)` paired with Drizzle's `onConflictDoUpdate`.
-- **10-exchange concurrent snapshots**: fetches top-of-book quotes across Hyperliquid, Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, Coinbase, Kraken, and HTX in parallel and stores each batch with cross-exchange spread metrics.
-- **Hyperliquid perpetuals & live WebSocket ticks**: ingests perpetual funding rates and open interest, plus live `allMids` WebSocket ticks directly into SQLite via [`@siebly/hyperliquid-api`](https://docs.siebly.com/hyperliquid/).
-- **Strict TypeScript**: `strict: true` and `noUncheckedIndexedAccess: true`, zero raw exchange HTTP URLs or `fetch` calls.
+- **10-exchange concurrent snapshots**: top-of-book quotes across Hyperliquid, Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, Coinbase, Kraken, and HTX, stored per batch with cross-exchange spread metrics.
+- **Lazy Siebly SDK client cache** (`src/clients.ts`): one public REST client per exchange, reused across every request.
+- **Strict validation** (`src/validation.ts`): typed `ValidationError` for bad symbols, exchanges, intervals, limits, timeouts, and database URLs, with order-preserving deduplication of exchange and coin lists.
+- **Hyperliquid perpetuals and live WebSocket ticks**: funding rates, open interest, and live `allMids` ticks via [`@siebly/hyperliquid-api`](https://docs.siebly.com/hyperliquid/).
+- **Hardened CLI**: `--help`, `--version`, `--db`, `--exchanges`, `--timeout`, `--json`, exit code `2` on invalid usage.
+- **Strict TypeScript**: `strict` and `noUncheckedIndexedAccess`, no hardcoded exchange URLs or raw `fetch` calls.
+
+## Architecture
+
+```text
+ Siebly SDKs (public REST, cached)        Hyperliquid WebSocket (allMids)
+ hyperliquid binance bybit okx bitget           @siebly/hyperliquid-api
+ kucoin gateio coinbase kraken htx                        |
+            |                                             |
+            v                                             v
+   src/exchanges.ts  --validate-->  src/store.ts  <------ stream
+            |                          |
+            +--------- Drizzle ORM ----+
+                          |
+         SQLite file / :memory: / Turso (libSQL)
+   +-------------------+------------------------+---------------+--------------+
+   | price_snapshots   | perp_funding_snapshots | ohlcv_candles | ws_mid_ticks |
+   +-------------------+------------------------+---------------+--------------+
+```
 
 ## Quick start
 
@@ -21,82 +49,104 @@ npm install
 npm run build
 ```
 
-Run the CLI against a local SQLite database (`./data/market.db` by default):
+### CLI
 
 ```bash
-# 1. Capture a 10-exchange BTC price snapshot
-node dist/cli.js snapshot BTC
-
-# 2. Capture Hyperliquid perpetuals funding & open interest
-node dist/cli.js perps BTC,ETH,SOL,HYPE
-
-# 3. Upsert 24 hourly BTC candles from Hyperliquid
-node dist/cli.js candles BTC 1h 24
-
-# 4. Stream and persist live Hyperliquid WebSocket mid-price ticks
-node dist/cli.js stream BTC,ETH,SOL,HYPE 5
-
-# 5. Print table counts and latest cross-exchange BTC spread
-node dist/cli.js stats
+node dist/cli.js snapshot BTC                          # 10-exchange BTC snapshot
+node dist/cli.js snapshot ETH --exchanges=hyperliquid,binance,okx --timeout 5000
+node dist/cli.js perps BTC,ETH,SOL,HYPE                # Hyperliquid funding and OI
+node dist/cli.js candles BTC 1h 24                     # idempotent OHLCV upsert
+node dist/cli.js stream BTC,ETH 5                      # live WebSocket mid ticks
+node dist/cli.js stats --json                          # table counts as JSON
+node dist/cli.js snapshot BTC --db :memory:            # throwaway in-memory run
 ```
 
-Run the live mainnet smoke test against an in-memory SQLite database (zero keys):
+| Flag | Description |
+| --- | --- |
+| `--db <url>` | SQLite / libSQL URL (default `$DATABASE_URL` or `file:./data/market.db`) |
+| `--exchanges <list>` | Comma-separated exchange IDs for `snapshot` (validated, deduplicated) |
+| `--timeout <ms>` | Per-exchange timeout for `snapshot`, stream duration for `stream` (100 to 300000) |
+| `--json` | Machine-readable JSON output |
+| `-h`, `--help` | Show usage |
+| `-v`, `--version` | Print the package version |
 
-```bash
-npm run smoke
-```
+All value flags accept both `--flag value` and `--flag=value`. Invalid flags, commands, or values exit with code `2`.
 
-## Library usage
+### Library
 
 ```ts
-import { createMarketStore } from 'drizzle-crypto-market-store';
+import { createMarketStore, ValidationError } from 'drizzle-crypto-market-store';
 
+// Local file, in-memory, or Turso / libSQL
 const store = createMarketStore({ url: 'file:./data/market.db' });
+// const store = createMarketStore({ url: ':memory:' });
+// const store = createMarketStore({ url: 'libsql://your-db.turso.io', authToken: process.env.DATABASE_AUTH_TOKEN });
 await store.init();
 
-// Ingest live quotes from all 10 exchanges
-const snapshot = await store.ingestPriceSnapshot('BTC');
+const snapshot = await store.ingestPriceSnapshot('BTC', { exchanges: ['hyperliquid', 'binance', 'okx'] });
 console.log(snapshot.inserted, snapshot.crossExchangeSpreadBps);
 
-// Query the latest batch back with Drizzle
-const summary = await store.getLatestCrossExchangePrices('BTC');
-console.log(summary.lowestMidExchange, '->', summary.highestMidExchange);
-
-// Ingest Hyperliquid perps and idempotently upsert 1h candles
 await store.ingestHyperliquidPerps(['BTC', 'ETH', 'SOL', 'HYPE']);
 await store.ingestHyperliquidCandles('BTC', '1h', 24);
-
-// Persist live WebSocket mid-price ticks
 await store.streamHyperliquidMids({ coins: ['BTC', 'ETH'], maxBatches: 3 });
+
+try {
+  await store.ingestHyperliquidCandles('BTC', '1h', 0);
+} catch (err) {
+  if (err instanceof ValidationError) console.error(err.message);
+}
 
 store.close();
 ```
 
+## Drizzle schema
+
+| Table | Purpose | Key columns |
+| --- | --- | --- |
+| `price_snapshots` | Top-of-book quotes per exchange per batch | `batch_id`, `symbol`, `exchange`, `best_bid`, `best_ask`, `mid_price`, `spread_bps` |
+| `perp_funding_snapshots` | Hyperliquid perpetual funding and open interest | `coin`, `mark_price`, `funding_rate_hourly`, `funding_apr_percent`, `open_interest_usd` |
+| `ohlcv_candles` | Idempotent OHLCV candles | unique `(exchange, symbol, interval, open_time_ms)` |
+| `ws_mid_ticks` | Live Hyperliquid WebSocket mid prices | `coin`, `mid_price`, `received_at_ms` |
+
 ## Supported exchanges (10 active Siebly SDKs)
 
-All exchange requests use the typed Node.js / TypeScript SDKs from [Siebly](https://siebly.io) ([siebly.com](https://siebly.com), [docs.siebly.com](https://docs.siebly.com/)):
+All exchange requests go through the typed Node.js / TypeScript SDKs from [Siebly](https://siebly.io) ([siebly.com](https://siebly.com), [docs.siebly.com](https://docs.siebly.com/)):
 
-| Exchange | Market format | npm package | Repository |
-| --- | --- | --- | --- |
-| Hyperliquid | `BTC-PERP` | `@siebly/hyperliquid-api` | [sieblyio/hyperliquid-api](https://github.com/sieblyio/hyperliquid-api) ([docs](https://docs.siebly.com/hyperliquid/)) |
-| Binance | `BTCUSDT` | `binance` | [sieblyio/binance](https://github.com/sieblyio/binance) |
-| Bybit | `BTCUSDT` | `bybit-api` | [sieblyio/bybit-api](https://github.com/sieblyio/bybit-api) |
-| OKX | `BTC-USDT` | `okx-api` | [sieblyio/okx-api](https://github.com/sieblyio/okx-api) |
-| Bitget | `BTCUSDT` | `bitget-api` | [sieblyio/bitget-api](https://github.com/sieblyio/bitget-api) |
-| KuCoin | `BTC-USDT` | `kucoin-api` | [sieblyio/kucoin-api](https://github.com/sieblyio/kucoin-api) |
-| Gate.io | `BTC_USDT` | `gateio-api` | [sieblyio/gateio-api](https://github.com/sieblyio/gateio-api) |
-| Coinbase | `BTC-USD` | `coinbase-api` | [sieblyio/coinbase-api](https://github.com/sieblyio/coinbase-api) |
-| Kraken | `XBTUSD` | `@siebly/kraken-api` | [sieblyio/kraken-api](https://github.com/sieblyio/kraken-api) |
-| HTX | `btcusdt` | `@siebly/htx-api` | [sieblyio/htx-api](https://github.com/sieblyio/htx-api) |
+| | Exchange | npm package | Repository | Docs |
+| --- | --- | --- | --- | --- |
+| [x] | Hyperliquid | [`@siebly/hyperliquid-api`](https://www.npmjs.com/package/@siebly/hyperliquid-api) | [sieblyio/hyperliquid-api](https://github.com/sieblyio/hyperliquid-api) | [docs.siebly.com/hyperliquid](https://docs.siebly.com/hyperliquid/) |
+| [x] | Binance | [`binance`](https://www.npmjs.com/package/binance) | [sieblyio/binance](https://github.com/sieblyio/binance) | [siebly.io](https://siebly.io) |
+| [x] | Bybit | [`bybit-api`](https://www.npmjs.com/package/bybit-api) | [sieblyio/bybit-api](https://github.com/sieblyio/bybit-api) | [siebly.com](https://siebly.com) |
+| [x] | OKX | [`okx-api`](https://www.npmjs.com/package/okx-api) | [sieblyio/okx-api](https://github.com/sieblyio/okx-api) | [docs.siebly.com](https://docs.siebly.com/) |
+| [x] | Bitget | [`bitget-api`](https://www.npmjs.com/package/bitget-api) | [sieblyio/bitget-api](https://github.com/sieblyio/bitget-api) | [siebly.io](https://siebly.io) |
+| [x] | KuCoin | [`kucoin-api`](https://www.npmjs.com/package/kucoin-api) | [sieblyio/kucoin-api](https://github.com/sieblyio/kucoin-api) | [siebly.com](https://siebly.com) |
+| [x] | Gate.io | [`gateio-api`](https://www.npmjs.com/package/gateio-api) | [sieblyio/gateio-api](https://github.com/sieblyio/gateio-api) | [docs.siebly.com](https://docs.siebly.com/) |
+| [x] | Coinbase | [`coinbase-api`](https://www.npmjs.com/package/coinbase-api) | [sieblyio/coinbase-api](https://github.com/sieblyio/coinbase-api) | [siebly.io](https://siebly.io) |
+| [x] | Kraken | [`@siebly/kraken-api`](https://www.npmjs.com/package/@siebly/kraken-api) | [sieblyio/kraken-api](https://github.com/sieblyio/kraken-api) | [siebly.com](https://siebly.com) |
+| [x] | HTX | [`@siebly/htx-api`](https://www.npmjs.com/package/@siebly/htx-api) | [sieblyio/htx-api](https://github.com/sieblyio/htx-api) | [docs.siebly.com](https://docs.siebly.com/) |
+
+## Verification
+
+```bash
+npm run typecheck && npm run build && npm run smoke && npm pack --dry-run
+```
+
+`npm run smoke` runs 10 live mainnet checks with zero API keys against an in-memory SQLite database: client cache reuse, 10/10 exchange snapshots, exchange deduplication, Hyperliquid funding and OI, idempotent candle re-upsert, live WebSocket ticks with clean teardown, `ValidationError` rejections, and CLI exit codes.
 
 ## API keys and security
 
-Everything in this repository uses public market-data endpoints and needs no API keys. If you extend the store with authenticated account or order-routing calls:
+Everything here uses public market-data endpoints and needs no API keys. If you extend the store with authenticated account or order calls through the Siebly SDKs:
 
-- Keep exchange API keys strictly server-side in environment variables or a secret manager, never committed to source control.
-- Apply strict IP whitelists on every exchange API key.
-- Grant only the minimum permissions required for your workload (for example, read-only for portfolio tracking; never enable withdrawals).
-- On Hyperliquid, use a dedicated API / agent wallet rather than your main wallet private key.
+- Keep API keys and signing secrets server-side in environment variables or a secret manager, never in source control.
+- Use strict IP whitelists on every exchange API key.
+- Grant only the minimum permissions needed for the required capabilities (read-only for analytics; never enable withdrawals).
+- On Hyperliquid, sign with a dedicated API wallet (agent wallet) instead of your main wallet private key.
+
+See [SECURITY.md](./SECURITY.md) for more.
+
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) and [CHANGELOG.md](./CHANGELOG.md).
 
 ## License
 

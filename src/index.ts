@@ -1,3 +1,22 @@
+export {
+  clearClientCache,
+  getHyperliquidClient,
+  getPublicClient,
+  publicClientCacheSize,
+  type PublicClientMap,
+} from './clients.js';
+export { parseCliArgs, runCli, type ParsedCliArgs } from './cli.js';
+export {
+  ValidationError,
+  validateCoins,
+  validateDatabaseUrl,
+  validateDurationMs,
+  validateExchange,
+  validateExchanges,
+  validateInterval,
+  validateLimit,
+  validateSymbol,
+} from './validation.js';
 export { createDatabase, initSchema, type DatabaseHandle, type MarketDatabase } from './db.js';
 export {
   EXCHANGE_INFOS,
