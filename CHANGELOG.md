@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (2026-12-21)
+
+- Added zero-network Drizzle analytics helpers (`src/analytics.ts`) and exported them from the package entrypoint.
+- Added an in-memory SQLite unit test suite (`test/analytics.test.mjs`) wired into CI.
+- Upgraded `@siebly/hyperliquid-api` to `^1.1.0`, canonicalised Siebly SDK links to `https://github.com/sieblyio/*` and `https://docs.siebly.com/`, and switched the README version badge to the live npm badge.
+
 ## 0.1.1 (2026-12-21)
 
 - Added lazy per-exchange public Siebly SDK REST client cache (`src/clients.ts`) so all 10 exchanges reuse one public REST client.
