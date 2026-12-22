@@ -1,6 +1,6 @@
 # drizzle-crypto-market-store
 
-[![npm version](https://img.shields.io/badge/version-0.1.1-blue)](https://github.com/harbourlark/drizzle-crypto-market-store/blob/main/CHANGELOG.md)
+[![npm version](https://img.shields.io/npm/v/drizzle-crypto-market-store)](https://www.npmjs.com/package/drizzle-crypto-market-store)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![Node >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen)](https://nodejs.org/)
 [![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178c6)](./tsconfig.json)
